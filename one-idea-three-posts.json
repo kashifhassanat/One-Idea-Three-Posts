@@ -1,0 +1,164 @@
+{
+  "name": "One Idea, Three Posts",
+  "nodes": [
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749700",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749701",
+      "name": "Idea and Tone",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a32becc-4c6c-4a16-b49d-d7e4ee752131",
+              "name": "idea",
+              "value": "Build a gift box for a friend at Wrist.Hive. Ask what they'd put in first.",
+              "type": "string"
+            },
+            {
+              "id": "49451ef9-87b3-46ae-b133-46832a3b159c",
+              "name": "tone",
+              "value": "Warm and curious, like a chat with a friend.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749702",
+      "name": "Write Three Posts",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Role\nWrite for Wrist.Hive, a gift shop in Sargodha. Talk to the reader as you would in the shop.\n\nTask\nIdea: {{ $json.idea }}\nTone: {{ $json.tone }}\nWrite three posts in plain English. Aim for grade 6 or easier. Use short words and sentences. Use only the facts given. Skip stories about past visits, sales or things the staff said. Skip stock phrases like \"the perfect gift.\" Give each post its own first line.\n\nFormat\nlinkedin: Write two short paragraphs. Sound like a shop owner sharing a tip. Keep it professional.\nx: Write one post under 280 characters. Count spaces too. Aim for 200 or less. Skip links and emoji.\ninstagram: Write a short caption. End with two or three hashtags that fit the gift.\nReturn these three fields as JSON.",
+        "hasOutputParser": true,
+        "batching": {}
+      }
+    },
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749703",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        224
+      ],
+      "parameters": {
+        "modelName": "models/gemini-flash-latest",
+        "options": {}
+      }
+    },
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749704",
+      "name": "Three Draft Fields",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        224
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"linkedin\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"x\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"instagram\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    }\n  },\n  \"required\": [\n    \"linkedin\",\n    \"x\",\n    \"instagram\"\n  ],\n  \"additionalProperties\": false\n}"
+      }
+    },
+    {
+      "id": "219e0cab-b911-4ec0-b50f-2c5a02749705",
+      "name": "Check X Length",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const drafts = $json.output ?? $json;\nconst length = Array.from(drafts.x).length;\n\nif (length >= 280) {\n  throw new Error(`X draft is ${length} characters. Maximum is 279. Shorten it and run again.`);\n}\n\nreturn { json: { linkedin: drafts.linkedin, x: drafts.x, instagram: drafts.instagram } };"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Idea and Tone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Idea and Tone": {
+      "main": [
+        [
+          {
+            "node": "Write Three Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Three Posts": {
+      "main": [
+        [
+          {
+            "node": "Check X Length",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Three Posts",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Three Draft Fields": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Write Three Posts",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
