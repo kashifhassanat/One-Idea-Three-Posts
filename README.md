@@ -1,6 +1,6 @@
 Wrist.Hive gift shop projects
 
-For the gift shop project, choose the [website guide](project-1/README.md) or the [n8n guide](project-1/n8n/README.md). Both start with a gift idea and end with three posts you can review and schedule.
+The website guide is in the project-1 folder. The n8n guide is in the n8n folder inside it. Both start with a gift idea and end with three posts you can review and schedule.
 
 One idea, three posts
 
