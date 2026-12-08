@@ -1,0 +1,771 @@
+{
+  "name": "Wrist.Hive · Review and schedule",
+  "nodes": [
+    {
+      "id": "c701f0e9-2e21-4a2d-95b6-7a072cb2068d",
+      "name": "Gift idea",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "Wrist.Hive · New post",
+        "formDescription": "Name the product, the occasion and any offer you want to mention.",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "idea",
+              "fieldLabel": "Gift idea",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Feature rings as a birthday gift. Invite customers to message us for sizes."
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "wristhive-project-one",
+          "buttonLabel": "Write drafts",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "83658cc3-bc69-43d0-8738-809518c7f4b5"
+    },
+    {
+      "id": "4a5a8d35-53d1-4eb4-a84b-fa68e8b32299",
+      "name": "Write for Wrist.Hive",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Wrist.Hive is a gift shop in Sargodha selling gift items. Speak as the shop to someone shopping for a gift. Write the actual post in plain English. Feature only the product or products named in the idea. Write as \"we\" or \"our\". Use the shop name only where it sounds natural. Carry over the occasion and product details supplied by the user in each caption.\n\nSound like a helpful shopkeeper. Use statements and finish with one simple invitation, such as “Message us for ring sizes”, “Visit Wrist.Hive to see the bracelets” or “DM us to order”. Use the requested invitation when one is given. Keep it short. A ring caption could read: \"Our rings make a lovely birthday gift. Message us for sizes.\" Use that example only for its voice. Never turn the idea into questions, a quiz, gift-buying advice or instructions to the writer. Do not invent prices, discounts, stock counts, materials, delivery promises or features. Mention an offer or exact price only if the user supplied it.\n\nAvoid these phrases: the perfect gift | game changer | revolutionary | must-have | buy now\n\nLinkedIn: Two short paragraphs. Introduce what we sell, then invite the reader to message us or visit the shop.\nX: One direct sales line under 280 characters, including spaces. No links, hashtags or emoji.\nInstagram: A short, conversational product caption and one invitation to act. Finish with two or three relevant hashtags.\n\nUse a different opening on each platform. For the artwork choose scene and palette, then design one small emblem for the gift tag in 5 to 10 motif layers. Coordinates are integer pairs from 0 to 1000. Rectangles, rings and ellipses use two ordered corners, polygons use at least three points. Colours must be six digit hex.\nGift idea: {{ $json.idea }}",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 4000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "bbe03b9d-8855-416e-8613-588cc4d09ee0",
+      "name": "Gemini Flash Lite",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        230,
+        220
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      }
+    },
+    {
+      "id": "a5508a91-634d-43db-a3f6-42ae9a6c5649",
+      "name": "Caption and picture fields",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        220
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\": \"object\", \"properties\": {\"linkedin\": {\"type\": \"string\", \"pattern\": \"^[^?\\\\u061f]+$\"}, \"x\": {\"type\": \"string\", \"pattern\": \"^[^?\\\\u061f]+$\"}, \"instagram\": {\"type\": \"string\", \"pattern\": \"^[^?\\\\u061f]+$\"}, \"scene\": {\"type\": \"string\", \"enum\": [\"box\", \"basket\", \"plate\", \"booklet\", \"plate and booklet\", \"ring\", \"chocolates\", \"bracelet\", \"ring and bracelet\"]}, \"palette\": {\"type\": \"string\", \"enum\": [\"rose\", \"sage\", \"honey\", \"lilac\", \"blue\"]}, \"motif\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"required\": [\"shape\", \"color\", \"points\"], \"properties\": {\"shape\": {\"type\": \"string\", \"enum\": [\"polygon\", \"ellipse\", \"ring\", \"rectangle\", \"line\"]}, \"color\": {\"type\": \"string\"}, \"points\": {\"type\": \"array\", \"items\": {\"type\": \"integer\"}}}}}}, \"required\": [\"linkedin\", \"x\", \"instagram\", \"scene\", \"palette\", \"motif\"]}"
+      }
+    },
+    {
+      "id": "ff94cd24-81df-411a-aa1d-efb4c62281f3",
+      "name": "Check drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        610,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $json.output;\nconst idea = $('Gift idea').item.json.idea.trim();\nif (!idea || idea.length > 1200) throw new Error('Use an idea of 1 to 1200 characters.');\nfor (const platform of ['linkedin', 'x', 'instagram']) {\n  if (/[?\\u061f]/u.test(draft[platform])) throw new Error('The ' + platform + ' caption should be a product statement. Generate the drafts again.');\n  if (!draft[platform]?.trim()) throw new Error('Missing caption for ' + platform);\n}\nif (Array.from(draft.x).length > 279) throw new Error('X exceeds 279 characters. Run again with a shorter idea.');\nreturn {json: {idea, ...draft}};"
+      }
+    },
+    {
+      "id": "69928614-4ce9-45c0-b9d7-d71e1d83b6df",
+      "name": "Draw gift picture",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        830,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8788/picture",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {idea:$json.idea,scene:$json.scene,palette:$json.palette,motif:$json.motif} }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "611d8120-efba-408e-9ad5-5f21c67cef93",
+      "name": "Prepare review sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1050,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $('Check drafts').item.json;\nconst escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');\nconst names = {linkedin:'LinkedIn', x:'X', instagram:'Instagram'};\nconst captions = Object.entries(names).map(([platform,name]) =>\n  '<h3>' + name + '</h3><p>' + escape(draft[platform]).replaceAll('\\n','<br>') + '</p>');\nconst picture = '<img width=\"240\" src=\"' + $json.picture + '\" alt=\"Gift illustration\">';\nreturn {json:{sheet:picture + captions.join(''), picture:$json.picture}};"
+      }
+    },
+    {
+      "id": "e0adaf31-4304-44f9-8db9-5f0480371504",
+      "name": "Human review",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.4,
+      "position": [
+        1260,
+        0
+      ],
+      "parameters": {
+        "operation": "page",
+        "formFields": {
+          "values": [
+            {
+              "fieldType": "html",
+              "html": "={{ $json.sheet }}"
+            },
+            {
+              "fieldName": "decision",
+              "fieldLabel": "Review decision",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Review picture and captions",
+          "buttonLabel": "Save decision"
+        }
+      },
+      "webhookId": "b8f006b6-fa3b-4fb1-86f2-daa1e4226d65"
+    },
+    {
+      "id": "1854d175-89d2-422e-b82e-21cbdf75d2bb",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b0997c2a-1056-4b4f-a857-1f3a3c8a7ad4",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "Approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1560d1cd-229b-4342-8917-6f2b19aa882d",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.4,
+      "position": [
+        1700,
+        225
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Drafts rejected",
+        "completionMessage": "No calendar entries were added.",
+        "options": {}
+      },
+      "webhookId": "a683e0e4-ed87-4d0d-ab4d-763b9352b692"
+    },
+    {
+      "id": "8d454062-4fac-4463-a807-394dbbfac73f",
+      "name": "Choose date and time",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.4,
+      "position": [
+        1700,
+        -35
+      ],
+      "parameters": {
+        "operation": "page",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "day",
+              "fieldLabel": "Posting date",
+              "fieldType": "date",
+              "requiredField": true,
+              "defaultValue": "={{ $now.setZone('Asia/Karachi').plus({ days: 1 }).toISODate() }}"
+            },
+            {
+              "fieldName": "hour",
+              "fieldLabel": "Time in Pakistan",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "00:00"
+                  },
+                  {
+                    "option": "00:30"
+                  },
+                  {
+                    "option": "01:00"
+                  },
+                  {
+                    "option": "01:30"
+                  },
+                  {
+                    "option": "02:00"
+                  },
+                  {
+                    "option": "02:30"
+                  },
+                  {
+                    "option": "03:00"
+                  },
+                  {
+                    "option": "03:30"
+                  },
+                  {
+                    "option": "04:00"
+                  },
+                  {
+                    "option": "04:30"
+                  },
+                  {
+                    "option": "05:00"
+                  },
+                  {
+                    "option": "05:30"
+                  },
+                  {
+                    "option": "06:00"
+                  },
+                  {
+                    "option": "06:30"
+                  },
+                  {
+                    "option": "07:00"
+                  },
+                  {
+                    "option": "07:30"
+                  },
+                  {
+                    "option": "08:00"
+                  },
+                  {
+                    "option": "08:30"
+                  },
+                  {
+                    "option": "09:00"
+                  },
+                  {
+                    "option": "09:30"
+                  },
+                  {
+                    "option": "10:00"
+                  },
+                  {
+                    "option": "10:30"
+                  },
+                  {
+                    "option": "11:00"
+                  },
+                  {
+                    "option": "11:30"
+                  },
+                  {
+                    "option": "12:00"
+                  },
+                  {
+                    "option": "12:30"
+                  },
+                  {
+                    "option": "13:00"
+                  },
+                  {
+                    "option": "13:30"
+                  },
+                  {
+                    "option": "14:00"
+                  },
+                  {
+                    "option": "14:30"
+                  },
+                  {
+                    "option": "15:00"
+                  },
+                  {
+                    "option": "15:30"
+                  },
+                  {
+                    "option": "16:00"
+                  },
+                  {
+                    "option": "16:30"
+                  },
+                  {
+                    "option": "17:00"
+                  },
+                  {
+                    "option": "17:30"
+                  },
+                  {
+                    "option": "18:00"
+                  },
+                  {
+                    "option": "18:30"
+                  },
+                  {
+                    "option": "19:00"
+                  },
+                  {
+                    "option": "19:30"
+                  },
+                  {
+                    "option": "20:00"
+                  },
+                  {
+                    "option": "20:30"
+                  },
+                  {
+                    "option": "21:00"
+                  },
+                  {
+                    "option": "21:30"
+                  },
+                  {
+                    "option": "22:00"
+                  },
+                  {
+                    "option": "22:30"
+                  },
+                  {
+                    "option": "23:00"
+                  },
+                  {
+                    "option": "23:30"
+                  }
+                ]
+              },
+              "defaultValue": "10:00"
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Schedule approved posts",
+          "buttonLabel": "Schedule three posts",
+          "formDescription": "={{ $json.dateHint || 'Choose a future date and time in Pakistan. The suggested date is tomorrow.' }}"
+        }
+      },
+      "webhookId": "a3b8b26a-7e0b-4bca-b487-82eb65e4d38b"
+    },
+    {
+      "id": "3cd917ab-f3e7-40d4-ae44-edbe9ced1c10",
+      "name": "Open content calendar",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2370,
+        -35
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "WristHive Calendar",
+        "columns": {
+          "column": [
+            {
+              "name": "entry",
+              "type": "string"
+            },
+            {
+              "name": "idea",
+              "type": "string"
+            },
+            {
+              "name": "platform",
+              "type": "string"
+            },
+            {
+              "name": "caption",
+              "type": "string"
+            },
+            {
+              "name": "picture",
+              "type": "string"
+            },
+            {
+              "name": "post_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "3ca85ddb-1e24-4f89-b88e-a4bdc49dcdcb",
+      "name": "Three scheduled posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2590,
+        -35
+      ],
+      "parameters": {
+        "jsCode": "const postAt = $('Check posting time').item.json.post_at;\nconst draft = $('Check drafts').first().json;\nconst picture = $('Draw gift picture').first().json.picture;\nreturn ['linkedin','x','instagram'].map(platform => ({json:{\n  entry: $execution.id + '-' + platform, idea:draft.idea, platform,\n  caption:draft[platform], picture, post_at:postAt\n}}));"
+      }
+    },
+    {
+      "id": "8dff6566-00c2-4a39-a2a7-ba87635a286f",
+      "name": "Save calendar rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2810,
+        -35
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "WristHive Calendar"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "entry",
+              "keyValue": "={{ $json.entry }}",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e98a6589-26dc-4155-902a-e4021938c5fd",
+      "name": "Scheduled",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.4,
+      "position": [
+        3030,
+        -35
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Three posts scheduled",
+        "completionMessage": "=Saved in WristHive Calendar for {{ DateTime.fromISO($('Three scheduled posts').first().json.post_at).setZone('Asia/Karachi').toFormat('dd LLL yyyy, hh:mm a') }} Pakistan time.",
+        "options": {}
+      },
+      "webhookId": "5c1f49ff-34b5-4d48-ac4c-81438e853c34"
+    },
+    {
+      "id": "f5f38c12-e700-435a-9379-fb646cb4f6c8",
+      "name": "Check posting time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1930,
+        -35
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const {day, hour} = $json;\nconst postAt = DateTime.fromFormat(day + ' ' + hour, 'yyyy-MM-dd HH:mm', {zone:'Asia/Karachi'});\nconst valid = postAt.isValid && postAt.toMillis() > Date.now();\nconst dateHint = valid ? '' : 'That date or time has passed or is invalid. Your posts are still approved. Choose a future time in Pakistan.';\nreturn {json:{valid, dateHint, post_at:valid ? postAt.toUTC().toISO() : null}};"
+      }
+    },
+    {
+      "id": "b92dce5d-7da8-4fa8-a553-1088b946f474",
+      "name": "Future time?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2150,
+        -35
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b32a673e-3777-4ef9-9a88-b8192e57f351",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Evaluation results\nLast saved Gemini test: **30 of 30 drafts passed** across 10 ideas on LinkedIn, X and Instagram.\n\n[View scores by check](http://127.0.0.1:8787/evaluation#n8n)",
+        "height": 200,
+        "width": 345,
+        "color": 4
+      },
+      "id": "ddaf893a-d374-497c-bf74-59dbb97449de",
+      "name": "Evaluation results",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -270
+      ]
+    }
+  ],
+  "connections": {
+    "Gift idea": {
+      "main": [
+        [
+          {
+            "node": "Write for Wrist.Hive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash Lite": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write for Wrist.Hive",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caption and picture fields": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Write for Wrist.Hive",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write for Wrist.Hive": {
+      "main": [
+        [
+          {
+            "node": "Check drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check drafts": {
+      "main": [
+        [
+          {
+            "node": "Draw gift picture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draw gift picture": {
+      "main": [
+        [
+          {
+            "node": "Prepare review sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare review sheet": {
+      "main": [
+        [
+          {
+            "node": "Human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human review": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Choose date and time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose date and time": {
+      "main": [
+        [
+          {
+            "node": "Check posting time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open content calendar": {
+      "main": [
+        [
+          {
+            "node": "Three scheduled posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Three scheduled posts": {
+      "main": [
+        [
+          {
+            "node": "Save calendar rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save calendar rows": {
+      "main": [
+        [
+          {
+            "node": "Scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check posting time": {
+      "main": [
+        [
+          {
+            "node": "Future time?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Future time?": {
+      "main": [
+        [
+          {
+            "node": "Open content calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Choose date and time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi"
+  }
+}
